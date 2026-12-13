@@ -2,7 +2,7 @@
 <!DOCTYPE PLUGIN [
   <!ENTITY name      "aic8800">
   <!ENTITY author    "Bluscream">
-  <!ENTITY version   "2026.12.13a">
+  <!ENTITY version   "2026.12.13b">
   <!ENTITY gitURL    "https://raw.githubusercontent.com/Bluscream/unraid-aic8800/main">
   <!ENTITY pluginURL "&gitURL;/aic8800.plg">
   <!ENTITY plugin    "/boot/config/plugins/&name;">
@@ -26,12 +26,22 @@
 <PLUGIN name="&name;" author="&author;" version="&version;" pluginURL="&pluginURL;" support="https://github.com/Bluscream/unraid-aic8800/issues" min="7.0.0">
 
 <CHANGES>
+###2026.12.13b
+- Clear old plugin files before install so updates replace them.
+
 ###2026.12.13a
 - Fix Wi-Fi interface detection (the driver parents wlan on the USB device) in status and uninstall.
 
 ###2026.12.13
 - Initial local build: aic8800 6.4.3.0 for 6.12.90-Unraid.
 </CHANGES>
+
+<!-- Pre-install: Unraid does not overwrite existing plugin files, so clear the old ones first. -->
+<FILE Run="/bin/bash">
+<INLINE>
+rm -rf &emhttp;
+</INLINE>
+</FILE>
 
 <FILE Name="&emhttp;/README.md">
 <INLINE>
