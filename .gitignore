@@ -1,0 +1,7 @@
+unraid-src.tar
+deb/
+build/linux-*
+dist/
+out/
+pkgroot/
+*.deb

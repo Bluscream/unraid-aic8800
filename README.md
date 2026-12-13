@@ -1,0 +1,44 @@
+# unraid-aic8800
+
+Unraid plugin for AICSemi **aic8800** USB Wi-Fi 6 + Bluetooth 5.4 sticks (e.g. BrosTrend WB1/WB2P,
+many no-name "AX900 Wi-Fi + Bluetooth" dongles). USB IDs: `a69c:5721` (driver CD) → `a69c:8d80`
+(firmware load) → `368b:8d81` (Wi-Fi + Bluetooth).
+
+- Driver: BrosTrend's packaging of the AICSemi aic8800 driver **6.4.3.0** (GPL-2.0), unmodified.
+- Firmware: `aic8800D80` blobs from the same package.
+- Bluetooth: stock `btusb` (the stick exposes a standard HCI interface after firmware load).
+- Wi-Fi: shows up as `wlan0`; configure it in **Settings → Network Settings → Wireless**.
+
+## Install
+
+Plugins → Install Plugin:
+
+```
+https://raw.githubusercontent.com/Bluscream/unraid-aic8800/main/aic8800.plg
+```
+
+No reboot needed. The plugin installs the package for the running kernel, loads the driver and ejects
+the stick's driver CD if it is plugged in. Status and an opt-in module blacklist live under
+**Settings → User Utilities → AIC8800 Wi-Fi + Bluetooth**.
+
+## Kernels
+
+Packages are built per Unraid kernel and published as releases tagged with `uname -r`
+(e.g. `6.12.90-Unraid`). The plugin uses a package on the flash drive
+(`/boot/config/plugins/aic8800/packages/<kernel>/`) if present, otherwise downloads the release and
+checks its SHA-256 against the hash pinned in `aic8800.plg`.
+
+**After an Unraid update the driver stays off until a package for the new kernel exists**; the plugin
+posts a notification when that happens. CI does not run on this account, so builds are made by hand:
+
+```
+build/build.sh    # in gcc:<unraid gcc version> with /work containing unraid-src.tar + the BrosTrend deb
+build/package.sh  # tree -> intermediate .txz; re-make with Unraid's makepkg, then pin its sha256
+```
+
+`unraid-src.tar` is `/usr/src/linux-<ver>-Unraid` from the target server (Unraid's kernel config and
+patches); the build applies it to the matching kernel.org source.
+
+## Licence
+
+Driver and build scripts: GPL-2.0. Firmware: AICSemi, redistributed as shipped by BrosTrend.

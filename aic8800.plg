@@ -1,0 +1,266 @@
+<?xml version='1.0' standalone='yes'?>
+<!DOCTYPE PLUGIN [
+  <!ENTITY name      "aic8800">
+  <!ENTITY author    "Bluscream">
+  <!ENTITY version   "2026.12.13">
+  <!ENTITY gitURL    "https://raw.githubusercontent.com/Bluscream/unraid-aic8800/main">
+  <!ENTITY pluginURL "&gitURL;/aic8800.plg">
+  <!ENTITY plugin    "/boot/config/plugins/&name;">
+  <!ENTITY packages  "/boot/config/plugins/&name;/packages">
+  <!ENTITY emhttp    "/usr/local/emhttp/plugins/&name;">
+]>
+<!--
+  Local plugin: BrosTrend/AICSemi aic8800 USB Wi-Fi 6 + Bluetooth driver (6.4.3.0)
+  for the AX900 stick (USB 368b:8d81 after firmware load, a69c:8d80 before,
+  a69c:5721 as its driver CD).
+
+  Packages are built off-box per Unraid kernel and stored on the flash drive as
+  &packages;/<uname -r>/aic8800-<driver>_<kver>-x86_64-1.txz (+ .sha256). If no
+  local package exists, it is fetched from the GitHub release tagged <uname -r>
+  (https://github.com/Bluscream/unraid-aic8800/releases). Package contents:
+    lib/modules/<kver>/extra/aic8800/{aic_load_fw,aic8800_fdrv}.ko
+    lib/firmware/aic8800D80/*
+    etc/udev/rules.d/99-aic8800-eject.rules
+  Bluetooth uses the stock btusb once the firmware is loaded.
+-->
+<PLUGIN name="&name;" author="&author;" version="&version;" pluginURL="&pluginURL;" support="https://github.com/Bluscream/unraid-aic8800/issues" min="7.0.0">
+
+<CHANGES>
+###2026.12.13
+- Initial local build: aic8800 6.4.3.0 for 6.12.90-Unraid.
+</CHANGES>
+
+<FILE Name="&emhttp;/README.md">
+<INLINE>
+**aic8800 (local)**
+
+AICSemi aic8800 USB Wi-Fi 6 + Bluetooth driver for the BrosTrend/Pixelure AX900 stick.
+Packages are built per Unraid kernel and kept on the flash drive; rebuild after every Unraid update.
+</INLINE>
+</FILE>
+
+<FILE Name="&emhttp;/aic8800.page">
+<INLINE>
+<![CDATA[
+Menu="Utilities"
+Title="AIC8800 Wi-Fi + Bluetooth"
+Icon="wifi"
+Tag="wifi"
+---
+<?php
+$cfgFile = '/boot/config/plugins/aic8800/aic8800.cfg';
+$cfg = file_exists($cfgFile) ? (parse_ini_file($cfgFile) ?: []) : [];
+$blacklist = htmlspecialchars($cfg['BLACKLIST'] ?? '');
+$st = json_decode(shell_exec('/usr/local/emhttp/plugins/aic8800/scripts/status') ?: '{}', true) ?: [];
+function row($k, $v) { echo "<dt>".htmlspecialchars($k)."</dt><dd>".htmlspecialchars((string)$v)."</dd>"; }
+function st($st, $k, $empty) { return ($st[$k] ?? '') !== '' ? $st[$k] : $empty; }
+?>
+<div markdown="0">
+<dl>
+<?php
+row('Kernel', st($st, 'kernel', '?'));
+row('Package for this kernel', st($st, 'package', 'MISSING - rebuild needed'));
+row('Modules loaded', st($st, 'modules', 'none'));
+row('Stick (USB)', st($st, 'usb', 'not plugged in'));
+row('Wi-Fi interface', st($st, 'wlan', 'none'));
+row('Bluetooth', st($st, 'hci', 'none'));
+?>
+</dl>
+</div>
+
+<form markdown="1" method="POST" action="/update.php" target="progressFrame">
+<input type="hidden" name="#command" value="/usr/local/emhttp/plugins/aic8800/scripts/retrigger">
+Re-trigger stick:
+: <input type="submit" value="Eject driver disk / replay plug-in"> Use if the stick is stuck (e.g. plugged in before the driver loaded).
+</form>
+
+<form markdown="1" method="POST" action="/update.php" target="progressFrame">
+<input type="hidden" name="#file" value="aic8800/aic8800.cfg">
+<input type="hidden" name="#command" value="/usr/local/emhttp/plugins/aic8800/scripts/apply">
+Blacklist modules (opt-in):
+: <input type="text" name="BLACKLIST" value="<?=$blacklist?>" placeholder="empty = nothing blacklisted" pattern="[A-Za-z0-9_ -]*"> Space-separated kernel module names, written to /boot/config/modprobe.d/aic8800.conf; applies after reboot. Never add btusb (Bluetooth needs it).
+
+&nbsp;
+: <input type="submit" value="Apply">
+</form>
+]]>
+</INLINE>
+</FILE>
+
+<FILE Name="&emhttp;/scripts/status" Mode="0755">
+<INLINE>
+<![CDATA[
+#!/bin/bash
+KV="$(uname -r)"
+pkg="$(ls -1 /boot/config/plugins/aic8800/packages/"$KV"/aic8800-*.txz 2>/dev/null | sort -V | tail -n 1)"
+mods="$(lsmod | awk '$1 ~ /^(aic_load_fw|aic8800_fdrv|btusb)$/ {print $1}' | paste -sd' ')"
+usb="$(lsusb | grep -i -E 'a69c:|368b:' | sed -E 's/^Bus [0-9]+ Device [0-9]+: ID //' | paste -sd';')"
+wlan=""
+for n in /sys/class/net/*; do
+  [ -e "$n/device/driver" ] || continue
+  case "$(basename "$(readlink -f "$n/device/driver")")" in aic*) wlan="$(basename "$n") ($(cat "$n/operstate"))" ;; esac
+done
+hci="$(ls /sys/class/bluetooth 2>/dev/null | paste -sd' ')"
+esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
+printf '{"kernel":"%s","package":"%s","modules":"%s","usb":"%s","wlan":"%s","hci":"%s"}\n' \
+  "$(esc "$KV")" "$(esc "$(basename "$pkg" 2>/dev/null)")" "$(esc "$mods")" "$(esc "$usb")" "$(esc "$wlan")" "$(esc "$hci")"
+]]>
+</INLINE>
+</FILE>
+
+<FILE Name="&emhttp;/scripts/eject-aic" Mode="0755">
+<INLINE>
+<![CDATA[
+#!/bin/bash
+# Eject the AX900 stick's built-in driver CD (USB a69c:57xx/5711, a block device) so it
+# re-enumerates as a69c:8d80 (firmware load). Matches by USB IDs, not by name.
+n=0
+for b in /sys/block/sd*; do
+  [ -e "$b" ] || continue
+  dev="/dev/$(basename "$b")"
+  props="$(udevadm info -q property -n "$dev" 2>/dev/null)"
+  grep -qx 'ID_VENDOR_ID=a69c' <<<"$props" || continue
+  grep -qE '^ID_MODEL_ID=(57[0-9a-f]{2}|5711)$' <<<"$props" || continue
+  if eject "$dev" 2>/dev/null; then echo "ejected AIC driver disk $dev"; n=$((n+1)); fi
+done
+[ "$n" -gt 0 ] && { udevadm settle --timeout=15 2>/dev/null; sleep 3; }
+exit 0
+]]>
+</INLINE>
+</FILE>
+
+<FILE Name="&emhttp;/scripts/retrigger" Mode="0755">
+<INLINE>
+<![CDATA[
+#!/bin/bash
+# Loading the driver binds it to already-present devices, so eject + modprobe is enough.
+/usr/local/emhttp/plugins/aic8800/scripts/eject-aic
+/sbin/modprobe aic8800_fdrv 2>&1
+echo "re-triggered; USB now: $(lsusb | grep -i -E 'a69c:|368b:' | sed -E 's/^Bus [0-9]+ Device [0-9]+: ID //' | paste -sd';')"
+]]>
+</INLINE>
+</FILE>
+
+<FILE Name="&emhttp;/scripts/apply" Mode="0755">
+<INLINE>
+<![CDATA[
+#!/bin/bash
+# Writes the opt-in blacklist from aic8800.cfg to /boot/config/modprobe.d/aic8800.conf.
+# Refuses modules that are loaded right now (blacklisting those could e.g. kill the wired NIC
+# at next boot) and the ones this stick depends on.
+set -f
+CFG=/boot/config/plugins/aic8800/aic8800.cfg
+OUT=/boot/config/modprobe.d/aic8800.conf
+BLACKLIST=""
+[ -f "$CFG" ] && BLACKLIST="$(sed -n 's/^BLACKLIST="\(.*\)"$/\1/p' "$CFG")"
+loaded=" $(lsmod | awk 'NR>1 {print $1}' | paste -sd' ') "
+mods=""
+for m in $BLACKLIST; do
+  [[ "$m" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "skipping invalid module name: $m"; continue; }
+  case "$m" in btusb|bluetooth|cfg80211|mac80211|aic_load_fw|aic8800_fdrv)
+    echo "refusing to blacklist $m (this stick needs it)"; continue ;; esac
+  m_us="${m//-/_}"
+  if [[ "$loaded" == *" $m_us "* ]]; then echo "refusing to blacklist $m: it is loaded right now"; continue; fi
+  mods="$mods $m"
+done
+if [ -z "${mods// }" ]; then
+  rm -f "$OUT"; echo "blacklist cleared"
+else
+  mkdir -p /boot/config/modprobe.d
+  { echo "# Managed by the aic8800 plugin (Settings > User Utilities). Applies after reboot."
+    for m in $mods; do echo "blacklist $m"; done; } > "$OUT"
+  echo "blacklist written:$mods (reboot to apply)"
+fi
+]]>
+</INLINE>
+</FILE>
+
+<FILE Run="/bin/bash">
+<INLINE>
+<![CDATA[
+set -u
+KV="$(uname -r)"
+DIR="/boot/config/plugins/aic8800/packages/${KV}"
+PKG="$(ls -1 "${DIR}"/aic8800-*.txz 2>/dev/null | sort -V | tail -n 1)"
+log() { echo "aic8800: $*"; logger -t aic8800 "$*"; }
+warn() { log "$1"; /usr/local/emhttp/webGui/scripts/notify -e "aic8800" -s "aic8800: $1" -d "$2" -i "warning" 2>/dev/null; }
+# SHA-256 of each released package, pinned in this file (kernel  sha256). A downloaded or local
+# package for a pinned kernel must match; the .sha256 next to the package only covers transport.
+PINNED="
+6.12.90-Unraid 6dc5ac0422a6b0f38dd9fd948985cfd2bf339cdfbdde403d5781a2820ae8b8ec
+"
+PIN="$(awk -v k="${KV}" '$1 == k {print $2}' <<<"${PINNED}")"
+
+if [ -z "${PKG}" ]; then
+  # Fall back to the GitHub release tagged with the running kernel.
+  REL="https://github.com/Bluscream/unraid-aic8800/releases/download/${KV}"
+  NAME="$(curl -fsSL --connect-timeout 10 --max-time 30 "https://api.github.com/repos/Bluscream/unraid-aic8800/releases/tags/${KV}" 2>/dev/null \
+    | grep -o '"name": *"aic8800-[^"]*\.txz"' | sed 's/.*"\(aic8800-[^"]*\.txz\)"/\1/' | sort -V | tail -n 1)"
+  if [ -n "${NAME}" ]; then
+    mkdir -p "${DIR}"
+    if curl -fsSL --connect-timeout 10 --max-time 300 -o "${DIR}/${NAME}" "${REL}/${NAME}" \
+       && curl -fsSL --connect-timeout 10 --max-time 30 -o "${DIR}/${NAME}.sha256" "${REL}/${NAME}.sha256"; then
+      log "downloaded ${NAME} from GitHub release ${KV}"
+      PKG="${DIR}/${NAME}"
+    else
+      rm -f "${DIR}/${NAME}" "${DIR}/${NAME}.sha256"
+      log "download of ${NAME} failed"
+    fi
+  fi
+fi
+# Never exit non-zero: a failed plugin install at boot gets moved to plugins-error.
+if [ -z "${PKG}" ]; then
+  warn "driver missing for ${KV}" "No aic8800 package for kernel ${KV} (local or GitHub release). Rebuild it."
+  exit 0
+fi
+SUM="$(sha256sum "${PKG}" | awk '{print $1}')"
+if [ -n "${PIN}" ]; then
+  [ "${SUM}" = "${PIN}" ] || { warn "checksum mismatch" "${PKG} does not match the hash pinned in aic8800.plg; not installed."; exit 0; }
+elif [ -f "${PKG}.sha256" ]; then
+  [ "${SUM}" = "$(awk '{print $1}' "${PKG}.sha256")" ] || { warn "checksum mismatch" "${PKG} does not match its .sha256; not installed."; exit 0; }
+else
+  warn "no checksum" "${PKG} has no pinned hash and no .sha256; not installed."
+  exit 0
+fi
+
+/sbin/installpkg "${PKG}" >/dev/null || { warn "installpkg failed" "installpkg failed for ${PKG}."; exit 0; }
+depmod -a "${KV}"
+udevadm control --reload-rules 2>/dev/null
+# modprobe binds the drivers to devices that are already present (firmware-wait mode).
+/sbin/modprobe aic8800_fdrv || log "modprobe aic8800_fdrv failed"
+# Stick plugged in as its driver CD: eject it; it re-enumerates into firmware-load mode and the
+# now-loaded aic_load_fw picks it up via its USB alias.
+/usr/local/emhttp/plugins/aic8800/scripts/eject-aic | while read -r l; do log "$l"; done
+log "installed $(basename "${PKG}")"
+exit 0
+]]>
+</INLINE>
+</FILE>
+
+<FILE Run="/bin/bash" Method="remove">
+<INLINE>
+<![CDATA[
+# Take wlan0 down cleanly before unloading the vendor driver.
+for n in /sys/class/net/*; do
+  [ -e "$n/device/driver" ] || continue
+  case "$(basename "$(readlink -f "$n/device/driver")")" in
+    aic*) i="$(basename "$n")"
+          PORT="$i" /etc/rc.d/rc.wireless stop >/dev/null 2>&1
+          ip link set "$i" down 2>/dev/null ;;
+  esac
+done
+sleep 1
+/sbin/modprobe -r aic8800_fdrv aic_load_fw 2>/dev/null
+for p in /var/log/packages/aic8800-*; do
+  [ -e "$p" ] && /sbin/removepkg "$(basename "$p")" >/dev/null
+done
+depmod -a
+udevadm control --reload-rules 2>/dev/null
+rm -rf /usr/local/emhttp/plugins/aic8800
+rm -f /boot/config/modprobe.d/aic8800.conf
+echo "aic8800 removed (blacklist file removed, takes effect after reboot); packages kept in /boot/config/plugins/aic8800 (delete manually if unwanted)"
+]]>
+</INLINE>
+</FILE>
+
+</PLUGIN>
