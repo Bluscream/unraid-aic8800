@@ -2,7 +2,7 @@
 <!DOCTYPE PLUGIN [
   <!ENTITY name      "aic8800">
   <!ENTITY author    "Bluscream">
-  <!ENTITY version   "2026.12.13">
+  <!ENTITY version   "2026.12.13a">
   <!ENTITY gitURL    "https://raw.githubusercontent.com/Bluscream/unraid-aic8800/main">
   <!ENTITY pluginURL "&gitURL;/aic8800.plg">
   <!ENTITY plugin    "/boot/config/plugins/&name;">
@@ -26,6 +26,9 @@
 <PLUGIN name="&name;" author="&author;" version="&version;" pluginURL="&pluginURL;" support="https://github.com/Bluscream/unraid-aic8800/issues" min="7.0.0">
 
 <CHANGES>
+###2026.12.13a
+- Fix Wi-Fi interface detection (the driver parents wlan on the USB device) in status and uninstall.
+
 ###2026.12.13
 - Initial local build: aic8800 6.4.3.0 for 6.12.90-Unraid.
 </CHANGES>
@@ -96,9 +99,12 @@ pkg="$(ls -1 /boot/config/plugins/aic8800/packages/"$KV"/aic8800-*.txz 2>/dev/nu
 mods="$(lsmod | awk '$1 ~ /^(aic_load_fw|aic8800_fdrv|btusb)$/ {print $1}' | paste -sd' ')"
 usb="$(lsusb | grep -i -E 'a69c:|368b:' | sed -E 's/^Bus [0-9]+ Device [0-9]+: ID //' | paste -sd';')"
 wlan=""
+# aic8800_fdrv parents its netdev on the USB device, so look at the device's interface drivers.
 for n in /sys/class/net/*; do
-  [ -e "$n/device/driver" ] || continue
-  case "$(basename "$(readlink -f "$n/device/driver")")" in aic*) wlan="$(basename "$n") ($(cat "$n/operstate"))" ;; esac
+  for i in "$n"/device/*:*/driver; do
+    [ "$(basename "$(readlink -f "$i" 2>/dev/null)")" = "aic8800_fdrv" ] || continue
+    wlan="$(basename "$n") ($(cat "$n/operstate"))"; break
+  done
 done
 hci="$(ls /sys/class/bluetooth 2>/dev/null | paste -sd' ')"
 esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
@@ -242,12 +248,13 @@ exit 0
 <![CDATA[
 # Take wlan0 down cleanly before unloading the vendor driver.
 for n in /sys/class/net/*; do
-  [ -e "$n/device/driver" ] || continue
-  case "$(basename "$(readlink -f "$n/device/driver")")" in
-    aic*) i="$(basename "$n")"
-          PORT="$i" /etc/rc.d/rc.wireless stop >/dev/null 2>&1
-          ip link set "$i" down 2>/dev/null ;;
-  esac
+  for d in "$n"/device/*:*/driver; do
+    [ "$(basename "$(readlink -f "$d" 2>/dev/null)")" = "aic8800_fdrv" ] || continue
+    i="$(basename "$n")"
+    PORT="$i" /etc/rc.d/rc.wireless stop >/dev/null 2>&1
+    ip link set "$i" down 2>/dev/null
+    break
+  done
 done
 sleep 1
 /sbin/modprobe -r aic8800_fdrv aic_load_fw 2>/dev/null
