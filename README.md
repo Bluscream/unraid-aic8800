@@ -4,7 +4,8 @@ Unraid plugin for AICSemi **aic8800** USB Wi-Fi 6 + Bluetooth 5.4 sticks (e.g. B
 many no-name "AX900 Wi-Fi + Bluetooth" dongles). USB IDs: `a69c:5721` (driver CD) → `a69c:8d80`
 (firmware load) → `368b:8d81` (Wi-Fi + Bluetooth).
 
-- Driver: BrosTrend's packaging of the AICSemi aic8800 driver **6.4.3.0** (GPL-2.0), unmodified.
+- Driver: BrosTrend's packaging of the AICSemi aic8800 driver **6.4.3.0** (GPL-2.0), with the
+  fixes in [`build/patches`](build/patches).
 - Firmware: `aic8800D80` blobs from the same package.
 - Bluetooth: stock `btusb` (the stick exposes a standard HCI interface after firmware load).
 - Wi-Fi: shows up as `wlan0`; configure it in **Settings → Network Settings → Wireless**.
@@ -21,6 +22,17 @@ No reboot needed. The plugin installs the package for the running kernel, loads 
 the stick's driver CD if it is plugged in. Status and an opt-in module blacklist live under
 **Settings → User Utilities → AIC8800 Wi-Fi + Bluetooth**.
 
+## Fixes on top of the vendor driver
+
+- `0001`: the vendor's wireless statistics handler treats every interface as a station. With an access
+  point interface present, reading `/proc/net/wireless` crashed the kernel.
+- `0002`: leaves wireless extensions to cfg80211, and fixes locking, use-after-free, missing NULL and
+  length checks, and command timeouts.
+
+Known issue, also in the vendor driver: when the module is unloaded and loaded again while the stick
+stays powered, the first firmware command sometimes times out and no `wlan` interface appears. Replug
+the stick.
+
 ## Kernels
 
 Packages are built per Unraid kernel and published as releases tagged with `uname -r`
@@ -32,7 +44,7 @@ checks its SHA-256 against the hash pinned in `aic8800.plg`.
 posts a notification when that happens. CI does not run on this account, so builds are made by hand:
 
 ```
-build/build.sh    # in gcc:<unraid gcc version> with /work containing unraid-src.tar + the BrosTrend deb
+build/build.sh    # in gcc:<unraid gcc version> with /work containing unraid-src.tar, patches/ + the BrosTrend deb
 build/package.sh  # tree -> intermediate .txz; re-make with Unraid's makepkg, then pin its sha256
 ```
 

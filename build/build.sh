@@ -35,6 +35,7 @@ make -j"$JOBS" vmlinux modules >/dev/null 2> modules.err || { tail -n 40 modules
 S=/work/deb/usr/src/aic8800-6.4.3.0
 rm -rf /build/aic && cp -a "$S" /build/aic
 cd /build/aic
+for p in /work/patches/*.patch; do patch -p1 --batch --binary < "$p"; done
 make -j"$JOBS" KDIR="/build/linux-$KV" PWD=/build/aic KVER="$KV-Unraid" ARCH=x86_64 all
 
 mkdir -p /work/out && rm -f /work/out/*.ko

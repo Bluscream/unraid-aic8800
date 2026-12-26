@@ -1,0 +1,82 @@
+--- a/aic8800_fdrv/aicwf_wext_linux.c
++++ b/aic8800_fdrv/aicwf_wext_linux.c
+@@ -97,6 +97,21 @@
+ };
+ 
+ 
++/*
++ * vif->sta and vif->ap share a union: on an access point, sta.ap overlaps ap.flags and is not a
++ * pointer. Only client interfaces have an associated AP.
++ */
++static struct rwnx_sta *aicwf_wext_get_ap(struct rwnx_vif *vif)
++{
++	switch (RWNX_VIF_TYPE(vif)) {
++	case NL80211_IFTYPE_STATION:
++	case NL80211_IFTYPE_P2P_CLIENT:
++		return vif->sta.ap;
++	default:
++		return NULL;
++	}
++}
++
+ #if WIRELESS_EXT >= 17
+ struct iw_statistics iwstats;
+ 
+@@ -115,8 +130,8 @@
+ 
+ 	AICWFDBG(LOGTRACE, "%s Enter", __func__);
+ 
+-	if(rwnx_vif->sta.ap){
+-		sta = rwnx_vif->sta.ap;
++	if(aicwf_wext_get_ap(rwnx_vif)){
++		sta = aicwf_wext_get_ap(rwnx_vif);
+ 		rwnx_send_get_sta_info_req(rwnx_hw, sta->sta_idx, &cfm);
+ 			rate_info = (union rwnx_rate_ctrl_info *)&cfm.rate_info;
+ 			tmp_level = cfm.rssi;
+@@ -147,8 +162,8 @@
+ 
+ 	AICWFDBG(LOGTRACE, "%s Enter", __func__);
+ 
+-	if(rwnx_vif->sta.ap){
+-		sta = rwnx_vif->sta.ap;
++	if(aicwf_wext_get_ap(rwnx_vif)){
++		sta = aicwf_wext_get_ap(rwnx_vif);
+ 		rwnx_send_get_sta_info_req(rwnx_hw, sta->sta_idx, &cfm);
+ 			rate_info = (union rwnx_rate_ctrl_info *)&cfm.rate_info;
+ 		
+@@ -198,10 +213,10 @@
+ 
+ 	AICWFDBG(LOGTRACE, "%s Enter", __func__);
+ 
+-	if(rwnx_vif->sta.ap){
+-		wrqu->freq.m = rwnx_vif->sta.ap->center_freq * 100000;
++	if(aicwf_wext_get_ap(rwnx_vif)){
++		wrqu->freq.m = aicwf_wext_get_ap(rwnx_vif)->center_freq * 100000;
+ 		wrqu->freq.e = 1;
+-		wrqu->freq.i = ieee80211_frequency_to_channel(rwnx_vif->sta.ap->center_freq);
++		wrqu->freq.i = ieee80211_frequency_to_channel(aicwf_wext_get_ap(rwnx_vif)->center_freq);
+ 	}else{
+ 		wrqu->freq.m = 2412 * 100000;
+ 		wrqu->freq.e = 1;
+@@ -914,8 +929,8 @@
+ 
+ 	memset(wrqu->ap_addr.sa_data, 0, ETH_ALEN);
+ 
+-	if(rwnx_vif->sta.ap){
+-		memcpy(wrqu->ap_addr.sa_data, rwnx_vif->sta.ap->mac_addr, ETH_ALEN);
++	if(aicwf_wext_get_ap(rwnx_vif)){
++		memcpy(wrqu->ap_addr.sa_data, aicwf_wext_get_ap(rwnx_vif)->mac_addr, ETH_ALEN);
+ 	}else{
+ 		memset(wrqu->ap_addr.sa_data, 0, ETH_ALEN);
+ 	}
+@@ -1093,8 +1108,8 @@
+ 	
+ 	AICWFDBG(LOGTRACE, "%s Enter", __func__);
+ 	
+-	if(rwnx_vif->sta.ap){
+-		sta = rwnx_vif->sta.ap;
++	if(aicwf_wext_get_ap(rwnx_vif)){
++		sta = aicwf_wext_get_ap(rwnx_vif);
+ 		rwnx_send_get_sta_info_req(rwnx_hw, sta->sta_idx, &cfm);
+ 			rate_info = (union rwnx_rate_ctrl_info *)&cfm.rate_info;
+ 			

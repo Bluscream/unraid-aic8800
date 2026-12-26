@@ -2,7 +2,7 @@
 <!DOCTYPE PLUGIN [
   <!ENTITY name      "aic8800">
   <!ENTITY author    "Bluscream">
-  <!ENTITY version   "2026.12.13b">
+  <!ENTITY version   "2026.12.26a">
   <!ENTITY gitURL    "https://raw.githubusercontent.com/Bluscream/unraid-aic8800/main">
   <!ENTITY pluginURL "&gitURL;/aic8800.plg">
   <!ENTITY plugin    "/boot/config/plugins/&name;">
@@ -26,6 +26,14 @@
 <PLUGIN name="&name;" author="&author;" version="&version;" pluginURL="&pluginURL;" support="https://github.com/Bluscream/unraid-aic8800/issues" min="7.0.0">
 
 <CHANGES>
+###2026.12.26a
+- Fix a kernel crash when an access point interface exists and anything reads the Wi-Fi statistics
+  (for example /proc/net/wireless).
+- Fix further crashes, use-after-free bugs and missing locks in the driver (see build/patches).
+- Replace a driver package from an older plugin version instead of rejecting it.
+- Known issue: loading the driver again without a reboot or replug can fail with "cmd timed-out".
+  Replug the stick if no wlan interface appears after an update.
+
 ###2026.12.13b
 - Clear old plugin files before install so updates replace them.
 
@@ -203,9 +211,14 @@ warn() { log "$1"; /usr/local/emhttp/webGui/scripts/notify -e "aic8800" -s "aic8
 # SHA-256 of each released package, pinned in this file (kernel  sha256). A downloaded or local
 # package for a pinned kernel must match; the .sha256 next to the package only covers transport.
 PINNED="
-6.12.90-Unraid 6dc5ac0422a6b0f38dd9fd948985cfd2bf339cdfbdde403d5781a2820ae8b8ec
+6.12.90-Unraid d05d003607407417ddc6efcfe7763996265ff1ffb1d70ab44efac470b2dbbdd5
 "
 PIN="$(awk -v k="${KV}" '$1 == k {print $2}' <<<"${PINNED}")"
+# A package left over from an older plugin version no longer matches its pin: fetch the current one.
+if [ -n "${PKG}" ] && [ -n "${PIN}" ] && [ "$(sha256sum "${PKG}" | awk '{print $1}')" != "${PIN}" ]; then
+  log "$(basename "${PKG}") is outdated, downloading the current build"
+  PKG=""
+fi
 
 if [ -z "${PKG}" ]; then
   # Fall back to the GitHub release tagged with the running kernel.
