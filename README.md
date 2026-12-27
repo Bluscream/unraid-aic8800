@@ -33,6 +33,9 @@ Known issue, also in the vendor driver: when the module is unloaded and loaded a
 stays powered, the first firmware command sometimes times out and no `wlan` interface appears. Replug
 the stick.
 
+The stick has one radio. As a client and an access point at the same time it only performs well when both use the
+same channel: measured with a phone, 2-10 Mbit/s and failed joins on two channels, 30-48 Mbit/s on one.
+
 ## Kernels
 
 Packages are built per Unraid kernel and published as releases tagged with `uname -r`
@@ -45,6 +48,7 @@ posts a notification when that happens. CI does not run on this account, so buil
 
 ```
 build/build.sh    # in gcc:<unraid gcc version> with /work containing unraid-src.tar, patches/ + the BrosTrend deb
+build/build-driver.sh  # alternative: only the driver, minutes instead of hours
 build/package.sh  # tree -> intermediate .txz; re-make with Unraid's makepkg, then pin its sha256
 ```
 

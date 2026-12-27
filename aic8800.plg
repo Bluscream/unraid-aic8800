@@ -2,7 +2,7 @@
 <!DOCTYPE PLUGIN [
   <!ENTITY name      "aic8800">
   <!ENTITY author    "Bluscream">
-  <!ENTITY version   "2026.12.26a">
+  <!ENTITY version   "2026.12.27">
   <!ENTITY gitURL    "https://raw.githubusercontent.com/Bluscream/unraid-aic8800/main">
   <!ENTITY pluginURL "&gitURL;/aic8800.plg">
   <!ENTITY plugin    "/boot/config/plugins/&name;">
@@ -26,6 +26,8 @@
 <PLUGIN name="&name;" author="&author;" version="&version;" pluginURL="&pluginURL;" support="https://github.com/Bluscream/unraid-aic8800/issues" min="7.0.0">
 
 <CHANGES>
+###2026.12.27
+- Driver package for Unraid 7.2.9 (kernel 6.12.98-Unraid), same driver source as 2026.12.26a.
 ###2026.12.26a
 - Fix a kernel crash when an access point interface exists and anything reads the Wi-Fi statistics
   (for example /proc/net/wireless).
@@ -212,6 +214,7 @@ warn() { log "$1"; /usr/local/emhttp/webGui/scripts/notify -e "aic8800" -s "aic8
 # package for a pinned kernel must match; the .sha256 next to the package only covers transport.
 PINNED="
 6.12.90-Unraid d05d003607407417ddc6efcfe7763996265ff1ffb1d70ab44efac470b2dbbdd5
+6.12.98-Unraid b3b8f820bbc32cbf77ece7284db903f705701528b2f1ff0547cf6c555c902720
 "
 PIN="$(awk -v k="${KV}" '$1 == k {print $2}' <<<"${PINNED}")"
 # A package left over from an older plugin version no longer matches its pin: fetch the current one.
