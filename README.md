@@ -28,10 +28,10 @@ the stick's driver CD if it is plugged in. Status and an opt-in module blacklist
   point interface present, reading `/proc/net/wireless` crashed the kernel.
 - `0002`: leaves wireless extensions to cfg80211, and fixes locking, use-after-free, missing NULL and
   length checks, and command timeouts.
-
-Known issue, also in the vendor driver: when the module is unloaded and loaded again while the stick
-stays powered, the first firmware command sometimes times out and no `wlan` interface appears. Replug
-the stick.
+- `0003`: when the module is loaded again while the stick stays powered, the first firmware command
+  sometimes times out (about one in five loads with the vendor driver) and no `wlan` interface appeared.
+  The driver now resets the stick once and tries again. A stick that has stopped answering for good still
+  needs a replug.
 
 The stick has one radio. As a client and an access point at the same time it only performs well when both use the
 same channel: measured with a phone, 2-10 Mbit/s and failed joins on two channels, 30-48 Mbit/s on one.

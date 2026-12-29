@@ -2,7 +2,7 @@
 <!DOCTYPE PLUGIN [
   <!ENTITY name      "aic8800">
   <!ENTITY author    "Bluscream">
-  <!ENTITY version   "2026.12.27">
+  <!ENTITY version   "2026.12.29">
   <!ENTITY gitURL    "https://raw.githubusercontent.com/Bluscream/unraid-aic8800/main">
   <!ENTITY pluginURL "&gitURL;/aic8800.plg">
   <!ENTITY plugin    "/boot/config/plugins/&name;">
@@ -26,6 +26,11 @@
 <PLUGIN name="&name;" author="&author;" version="&version;" pluginURL="&pluginURL;" support="https://github.com/Bluscream/unraid-aic8800/issues" min="7.0.0">
 
 <CHANGES>
+###2026.12.29
+- Loading the driver again without a replug no longer leaves the stick without a wlan interface: when the
+  firmware does not answer, the driver resets the stick once and tries again. Bluetooth on the stick
+  reconnects during such a reset.
+- An update does not swap a driver that is already running. The new one starts with the next reboot.
 ###2026.12.27
 - Driver package for Unraid 7.2.9 (kernel 6.12.98-Unraid), same driver source as 2026.12.26a.
 ###2026.12.26a
@@ -213,8 +218,8 @@ warn() { log "$1"; /usr/local/emhttp/webGui/scripts/notify -e "aic8800" -s "aic8
 # SHA-256 of each released package, pinned in this file (kernel  sha256). A downloaded or local
 # package for a pinned kernel must match; the .sha256 next to the package only covers transport.
 PINNED="
-6.12.90-Unraid d05d003607407417ddc6efcfe7763996265ff1ffb1d70ab44efac470b2dbbdd5
-6.12.98-Unraid b3b8f820bbc32cbf77ece7284db903f705701528b2f1ff0547cf6c555c902720
+6.12.90-Unraid bf5e8d3fc6c20e4fb9a88806add57eaf283ab97df7c3196abbb807ea9d84986f
+6.12.98-Unraid e2b99c7955a17986fe3f24a4fe4ce48cdbd35f41822d7a30b20d83474bc709c6
 "
 PIN="$(awk -v k="${KV}" '$1 == k {print $2}' <<<"${PINNED}")"
 # A package left over from an older plugin version no longer matches its pin: fetch the current one.
