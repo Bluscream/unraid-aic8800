@@ -1,0 +1,54 @@
+diff --git a/aic8800_fdrv/aicwf_usb.c b/aic8800_fdrv/aicwf_usb.c
+index f92fb69..ba5b6ae 100755
+--- a/aic8800_fdrv/aicwf_usb.c
++++ b/aic8800_fdrv/aicwf_usb.c
+@@ -2401,7 +2401,7 @@ static int aicwf_usb_chipmatch(struct aic_usb_dev *usb_dev, u16_l vid, u16_l pid
+ }
+ 
+ 
+-static int aicwf_usb_probe(struct usb_interface *intf, const struct usb_device_id *id)
++static int aicwf_usb_probe_once(struct usb_interface *intf, const struct usb_device_id *id)
+ {
+     int ret = 0;
+     struct usb_device *usb = interface_to_usbdev(intf);
+@@ -2558,6 +2558,40 @@ out_free:
+     return ret;
+ }
+ 
++static int aicwf_usb_probe(struct usb_interface *intf, const struct usb_device_id *id)
++{
++    struct usb_device *udev = interface_to_usbdev(intf);
++    int ret = aicwf_usb_probe_once(intf, id);
++    struct rwnx_plat *old_plat;
++    int err;
++
++    if (ret != -ETIMEDOUT)
++        return ret;
++
++    /* When the module is loaded again while the firmware is still running, the
++     * first command is sometimes never answered. A USB reset gets the stick to
++     * talk again, so try once more after one. */
++    dev_warn(&intf->dev, "no answer from the firmware, resetting the device\n");
++
++    /* The first try's cancelled URBs marked a disconnect as pending; none comes. */
++    if (atomic_read(&aicwf_deinit_atomic) == 0) {
++        up(&aicwf_deinit_sem);
++        atomic_set(&aicwf_deinit_atomic, 1);
++    }
++
++    err = usb_reset_device(udev);
++    if (err) {
++        dev_err(&intf->dev, "reset failed: %d\n", err);
++        return ret;
++    }
++    /* URB callbacks look at g_rwnx_plat, so keep the old one until it is replaced. */
++    old_plat = g_rwnx_plat;
++    ret = aicwf_usb_probe_once(intf, id);
++    if (g_rwnx_plat != old_plat)
++        kfree(old_plat);
++    return ret;
++}
++
+ static void aicwf_usb_disconnect(struct usb_interface *intf)
+ {
+     struct aic_usb_dev *usb_dev =
